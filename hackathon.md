@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** none
 - **Started:** 2026-12-18T09:57:00Z
-- **Last updated:** 2026-12-18T10:02:00Z
+- **Last updated:** 2026-12-18T10:04:00Z
 
 ## Partner evidence
 
@@ -24,9 +24,10 @@
 
 ## Log
 
-### 2026-12-18 - working tree
+### 2026-12-18 - 21881fa
 Built and deployed the initial WarRoom Voice backend and frontend for Build Break Week 1:
 - Implemented Convex schema (`incidents`, `timelineEvents`, `actionItems`, `presence`, `entireCheckpoints`) with indexes, full-text search, scheduled presence cleanup, file storage upload URLs, and CORS-enabled HTTP endpoints (`/health`, `/sentry-webhook`, `/entire-checkpoint`).
 - Implemented the AssemblyAI Node action (`convex/voice.ts`) with deterministic action-item extraction (`convex/lib/extract.ts`) and a built-in `public/sample-outage-brief.wav` fixture for one-click testing.
-- Enabled Entire CLI (`0.14.1`) in the repository (`.entire/settings.json`) and built `PromptBlamePanel` to sync GitHub commits and `Entire-Checkpoint` trailers.
-- Built the dark Mission Control UI (`src/App.tsx`, `src/components/*`) with `@sentry/react` ErrorBoundary, GitHub Pages workflow (`.github/workflows/deploy-pages.yml`), and Vitest unit tests (`src/lib/extractActions.test.ts`).
+- Enabled Entire CLI (`0.14.1`) in the repository (`.entire/settings.json`) and built `PromptBlamePanel` to sync GitHub commits and `Entire-Checkpoint` trailers, with Atom feed + `raw.githubusercontent.com` fallback when `api.github.com` is rate-limited (`convex/checkpoints.ts`).
+- Built the dark Mission Control UI (`src/App.tsx`, `src/components/*`) with `@sentry/react` ErrorBoundary, Vitest unit tests (`src/lib/extractActions.test.ts`), and deployed to GitHub Pages (`gh-pages`).
+- Verified live `/health` (200 OK), `/sentry-webhook` (200 OK), `fetchGitHubEntireCheckpoints` (`hasEntireConfig: true` on `belalharlos357-bot/build-break-2026@21881fa`), `transcribeVoiceUpdate` (demo fallback), and `generatePostmortem`.

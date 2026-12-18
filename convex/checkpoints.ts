@@ -33,6 +33,57 @@ export const attachCheckpoint = mutation({
   },
 });
 
+interface CommitInfo {
+  sha: string;
+  message: string;
+}
+
+async function fetchCommitsWithFallback(cleaned: string): Promise<CommitInfo[]> {
+  const apiRes = await fetch(
+    `https://api.github.com/repos/${cleaned}/commits?per_page=8`,
+    {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "User-Agent": "WarRoom-Voice-BuildBreak",
+      },
+    }
+  );
+
+  if (apiRes.ok) {
+    const raw = (await apiRes.json()) as Array<{
+      sha: string;
+      commit: { message: string };
+    }>;
+    return raw.map((c) => ({ sha: c.sha, message: c.commit.message }));
+  }
+
+  // Fallback to GitHub Atom feed when shared cloud IP hits api.github.com 403/429
+  for (const branch of ["main", "master"]) {
+    const atomRes = await fetch(
+      `https://github.com/${cleaned}/commits/${branch}.atom`,
+      { headers: { "User-Agent": "WarRoom-Voice-BuildBreak" } }
+    );
+    if (!atomRes.ok) continue;
+    const xml = await atomRes.text();
+    const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 8);
+    const parsed: CommitInfo[] = [];
+    for (const m of entries) {
+      const entry = m[1];
+      const shaMatch = entry.match(/\/commit\/([0-9a-f]{7,40})/);
+      const titleMatch = entry.match(/<title>\s*([\s\S]*?)\s*<\/title>/);
+      if (shaMatch && titleMatch) {
+        parsed.push({
+          sha: shaMatch[1],
+          message: titleMatch[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"),
+        });
+      }
+    }
+    if (parsed.length > 0) return parsed;
+  }
+
+  throw new Error(`GitHub returned ${apiRes.status} for ${cleaned}`);
+}
+
 export const fetchGitHubEntireCheckpoints = action({
   args: {
     incidentId: v.id("incidents"),
@@ -50,52 +101,34 @@ export const fetchGitHubEntireCheckpoints = action({
       throw new Error("Repo must be in owner/name format");
     }
 
-    const res = await fetch(
-      `https://api.github.com/repos/${cleaned}/commits?per_page=8`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "WarRoom-Voice-BuildBreak",
-        },
-      }
-    );
+    const commits = await fetchCommitsWithFallback(cleaned);
 
-    if (!res.ok) {
-      throw new Error(`GitHub API returned ${res.status} for ${cleaned}`);
+    // Check .entire/settings.json via raw.githubusercontent.com (no API rate limit)
+    let hasEntireConfig = false;
+    for (const branch of ["main", "master"]) {
+      const entireRes = await fetch(
+        `https://raw.githubusercontent.com/${cleaned}/${branch}/.entire/settings.json`,
+        { headers: { "User-Agent": "WarRoom-Voice-BuildBreak" } }
+      );
+      if (entireRes.ok) {
+        hasEntireConfig = true;
+        break;
+      }
     }
-
-    const commits = (await res.json()) as Array<{
-      sha: string;
-      commit: { message: string; author?: { name?: string } };
-    }>;
-
-    // Also check if .entire/settings.json exists in the repo
-    const entireRes = await fetch(
-      `https://api.github.com/repos/${cleaned}/contents/.entire/settings.json`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "WarRoom-Voice-BuildBreak",
-        },
-      }
-    );
-    const hasEntireConfig = entireRes.ok;
 
     const latest = commits[0];
     if (!latest) {
       throw new Error(`No commits found in ${cleaned}`);
     }
 
-    // Look for Entire-Checkpoint trailer in commit messages
     const matched =
-      commits.find((c) => /Entire-Checkpoint:/i.test(c.commit.message)) ??
-      latest;
+      commits.find((c) => /Entire-Checkpoint:/i.test(c.message)) ?? latest;
 
-    const trailerMatch = matched.commit.message.match(
+    const trailerMatch = matched.message.match(
       /Entire-Checkpoint:\s*([A-Za-z0-9_-]+)/i
     );
     const checkpointId = trailerMatch?.[1] ?? `git_${matched.sha.slice(0, 7)}`;
-    const firstLine = matched.commit.message.split("\n")[0];
+    const firstLine = matched.message.split("\n")[0];
     const sha7 = matched.sha.slice(0, 7);
 
     await ctx.runMutation(api.checkpoints.attachCheckpoint, {
