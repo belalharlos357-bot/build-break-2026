@@ -98,8 +98,25 @@ export function VoiceRecorderCard({
 
   async function handleSampleBrief() {
     setBusy(true);
-    setStatusMsg("Fetching sample outage voice brief...");
+    setStatusMsg(
+      assemblyAiConfigured
+        ? "Running live AssemblyAI diarization on sample audio..."
+        : "Fetching sample outage voice brief..."
+    );
     try {
+      if (assemblyAiConfigured) {
+        const result = await transcribeVoiceUpdate({
+          incidentId,
+          speaker,
+          audioUrl: "https://assembly.ai/wildfires.mp3",
+          sampleScenario: true,
+        });
+        setStatusMsg(
+          `AssemblyAI live transcript saved (${result.actionsCount} action item(s) extracted).`
+        );
+        setBusy(false);
+        return;
+      }
       const res = await fetch(
         `${import.meta.env.BASE_URL}sample-outage-brief.wav`
       );
